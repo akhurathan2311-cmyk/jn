@@ -1,0 +1,50 @@
+name: VCAC7 OpenROAD Layout
+
+on:
+  workflow_dispatch:
+
+jobs:
+  layout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Unzip VCAC7 cloud package
+        run: |
+          unzip VCAC7-github-openroad-cloud-layout.zip
+          test -d VCAC7-github-openroad
+
+      - name: Clone OpenROAD flow scripts
+        run: |
+          git clone --depth 1 https://github.com/The-OpenROAD-Project/OpenROAD-flow-scripts.git orfs
+
+      - name: Copy VCAC7 design into OpenROAD flow
+        run: |
+          mkdir -p orfs/flow/designs/src/vcac7
+          mkdir -p orfs/flow/designs/sky130hd/vcac7
+          cp VCAC7-github-openroad/openroad/designs/src/vcac7/*.sv orfs/flow/designs/src/vcac7/
+          cp VCAC7-github-openroad/openroad/designs/sky130hd/vcac7/config.mk orfs/flow/designs/sky130hd/vcac7/config.mk
+          cp VCAC7-github-openroad/openroad/designs/sky130hd/vcac7/constraint.sdc orfs/flow/designs/sky130hd/vcac7/constraint.sdc
+
+      - name: Run VCAC7 RTL to GDS with OpenROAD Docker
+        working-directory: orfs/flow
+        run: |
+          docker run --rm \
+            -v "$PWD":/OpenROAD-flow-scripts/flow \
+            -w /OpenROAD-flow-scripts/flow \
+            openroad/orfs \
+            make DESIGN_CONFIG=./designs/sky130hd/vcac7/config.mk
+
+      - name: Upload layout artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vcac7-openroad-results
+          path: |
+            orfs/flow/results/sky130hd/vcac7/base/**
+            orfs/flow/reports/sky130hd/vcac7/base/**
+            orfs/flow/logs/sky130hd/vcac7/base/**
+            
